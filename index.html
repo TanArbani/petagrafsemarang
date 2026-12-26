@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Konektivitas Kota Semarang – Teori Graf</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.9/standalone/umd/vis-network.min.js"></script>
+<style>
+:root{color-scheme:light;--bg:#eef4f6;--card:#fff;--ink:#102a3c;--line:#cbdbe2}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c1a24;--card:#132735;--ink:#e3eef3;--line:#2c4555}}
+body{background:var(--bg);color:var(--ink)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem}
+select,.tab{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:.5rem .75rem}
+.tab.on{background:#0f4c75;color:#fff}
+th,td{border:1px solid var(--line);padding:.3rem .5rem;text-align:center}
+</style>
+</head>
+<body class="p-3 md:p-6">
+<header class="mb-4">
+  <h1 class="text-2xl md:text-3xl font-bold">Memetakan Konektivitas Kota Semarang Lewat Teori Graf</h1>
+  <p class="text-sm mt-1">Muhammad Sultan Rizqi Rabbani (A12.2026.07439), Matematika Diskrit. 14 simpul, 21 ruas jalan.</p>
+  <nav class="flex gap-2 mt-3">
+    <button class="tab on" data-t="peta">Peta graf</button>
+    <button class="tab" data-t="data">Matriks dan temuan</button>
+    <button class="tab" data-t="cek">Verifikasi & Validasi Model</button>
+  </nav>
+</header>
+
+<main id="peta">
+  <div class="box mb-3 flex flex-wrap gap-3 items-end">
+    <label class="text-sm">Titik asal<br><select id="asal"></select></label>
+    <label class="text-sm">Titik tujuan<br><select id="tujuan"></select></label>
+    <label class="text-sm">Tampilan<br><select id="mode"><option value="b">Bandingkan keduanya</option><option value="min">Terpendek</option><option value="max">Terjauh</option></select></label>
+    <button id="hitung" class="tab on">Hitung rute</button>
+    <button id="reset" class="tab">Hapus sorotan</button>
+  </div>
+  <div class="grid lg:grid-cols-3 gap-3">
+    <section class="lg:col-span-2 box !p-2">
+      <div id="legenda" class="flex flex-wrap gap-3 text-xs p-2"></div>
+      <p class="text-xs px-2">Atas: Utara (Laut Jawa). Bawah: Selatan. Kiri: Barat. Kanan: Timur.</p>
+      <div id="graf" class="h-[460px] md:h-[620px]"></div>
+    </section>
+    <aside class="space-y-3">
+      <div id="rute" class="box text-sm" aria-live="polite">Pilih asal dan tujuan, lalu tekan Hitung rute.</div>
+      <div id="detail" class="box text-sm" aria-live="polite">Klik simpul atau garis jalan untuk melihat detailnya.</div>
+    </aside>
+  </div>
+  <section id="proses" class="box mt-3 hidden text-sm"></section>
+</main>
+
+<main id="data" class="hidden space-y-3">
+  <section class="box"><h2 class="font-bold mb-1">Matriks ketetanggaan 14×14 (km)</h2>
+    <p class="text-sm mb-2">0 berarti tidak ada ruas langsung. Matriks simetris karena jalan dua arah.</p>
+    <div class="overflow-x-auto"><table id="matriks" class="text-xs w-full"></table></div></section>
+  <section class="box"><h2 class="font-bold mb-2">Derajat simpul</h2>
+    <div class="overflow-x-auto"><table id="derajat" class="text-xs w-full"></table></div></section>
+  <section class="box text-sm"><h2 class="font-bold mb-2">Temuan penting</h2>
+    <ul class="list-disc pl-5 space-y-1">
+      <li>Lawang Sewu & Tugu Muda (V6) adalah pusat utama dengan 6 koneksi langsung.</li>
+      <li>Kota Lama (V3) dan Simpang Lima (V7) menjadi penghubung sekunder dengan 4 koneksi.</li>
+      <li>Kawasan Industri Tugu (V11) satu-satunya titik dengan 1 koneksi (ke Bandara).</li>
+      <li>Jumlah derajat 42 = 2 × 21 ruas. Kepadatan jaringan 42/182 = 23,1%.</li>
+      <li>Ruas terpendek Kota Lama – St. Tawang (0,9 km), terpanjang Simpang Lima – UNDIP (10,5 km).</li>
+    </ul>
+    <h3 class="font-bold mt-3">Studi kasus Bandara (V1) ke UNDIP (V14)</h3>
+    <ul class="list-disc pl-5">
+      <li>Rute A (optimal): V1 → V6 → V7 → V14, 17,6 km</li>
+      <li>Rute B (Barat–Selatan): V1 → V6 → V13 → V12 → V14, 24,1 km</li>
+      <li>Rute C (Lingkar Utara–Timur): V1 → V2 → V9 → V8 → V14, 25,7 km. Alternatif saat koridor Tugu Muda – Simpang Lima padat.</li>
+    </ul>
+    <p class="mt-3">Pengembangan: ganti bobot jarak dengan waktu tempuh atau volume kendaraan jam sibuk, misalnya untuk evaluasi BRT Trans Semarang.</p>
+  </section>
+</main>
+
+<main id="cek" class="hidden space-y-3"></main>
+
+<script>
+const $=id=>document.getElementById(id), km=n=>n.toFixed(1).replace('.',',');
+const KAT={p:['Pusat Kota','#b91c1c'],t:['Transportasi/Industri','#0f4c75'],w:['Wisata/Layanan Publik','#047857'],d:['Pendidikan Tinggi','#4f36c9']};
+// [nama, label, zona, peran, akses, kategori, x, y]
+const N=[
+['Bandara Internasional Jenderal Ahmad Yani','Bandara A. Yani','Semarang Barat','Simpul Transportasi Udara','Jl. Puad A. Yani / Arteri Yos Sudarso','t',245,592],
+['Pelabuhan Tanjung Emas','Pelabuhan','Semarang Utara','Simpul Transportasi Laut','Jl. Coaster / Arteri Yos Sudarso','t',447,540],
+['Kawasan Kota Lama (Gereja Blenduk)','Kota Lama','Semarang Utara','Kawasan Heritage & Wisata','Jl. Letjen Suprapto / Jl. Pemuda','w',482,652],
+['Stasiun Semarang Tawang Bank Jateng','St. Tawang','Semarang Utara','Simpul Transportasi Kereta Api','Jl. Taman Tawang / Jl. Merak','t',540,590],
+['Stasiun Semarang Poncol','St. Poncol','Semarang Tengah','Simpul Transportasi Kereta Api','Jl. Imam Bonjol','t',381,630],
+['Lawang Sewu & Tugu Muda','Tugu Muda','Semarang Tengah','Ikon Sejarah & Simpul Pusat','Jl. Pandanaran / Jl. Pemuda / Jl. Mgr. Soegijapranata','p',381,715],
+['Kawasan Simpang Lima','Simpang Lima','Semarang Tengah','Pusat Bisnis & Ruang Publik','Jl. Pandanaran / Jl. Ahmad Yani / Jl. Pahlawan','p',523,728],
+['Masjid Agung Jawa Tengah (MAJT)','MAJT','Semarang Timur','Wisata Religi & Pusat Kegiatan','Jl. Gajah Raya / Jl. Arteri Soekarno-Hatta','w',664,718],
+['Simpang Kaligawe & Terboyo','Kaligawe','Semarang Timur','Simpul Pantura Timur & Industri','Jl. Kaligawe Raya / Arteri Utara','t',716,620],
+['Kelenteng Sam Poo Kong','Sam Poo Kong','Semarang Barat','Wisata Budaya & Sejarah','Jl. Simongan / Jl. Kaligarang','w',264,760],
+['Kawasan Industri Wijaya Kusuma / Tugu','Kawasan Tugu','Semarang Barat','Kawasan Industri & Pantura Barat','Jl. Walisongo / Jl. Raya Semarang–Kendal','t',150,679],
+['Universitas Negeri Semarang (UNNES)','UNNES','Gunungpati (Selatan)','Kawasan Pendidikan Tinggi','Jl. Raya Sekaran / Jl. Taman Siswa','d',311,875],
+['RSUP Dr. Kariadi & Taman Kasmaran','RSUP Kariadi','Semarang Selatan','Pusat Layanan Kesehatan Rujukan','Jl. Dr. Sutomo / Jl. Veteran','w',420,795],
+['Universitas Diponegoro (UNDIP Tembalang)','UNDIP','Tembalang (Selatan)','Kawasan Pendidikan Tinggi','Jl. Prof. Soedarto / Jl. Setiabudi','d',589,875]];
+const AP='Arteri Primer',AS='Arteri Sekunder',KP='Kolektor Primer',KS='Kolektor Sekunder';
+// [dari, ke, km, jalan, kelas] — urutan E1..E21
+const E=[
+[1,11,6.5,'Jl. Puad A. Yani – Jl. Walisongo (Koridor Pantura Barat)',AP],
+[1,6,5.2,'Jl. Puad A. Yani – Jl. Jend. Sudirman – Jl. Mgr. Soegijapranata',AS],
+[1,2,7.8,'Jl. Arteri Yos Sudarso (Lingkar Utara Pesisir)',AP],
+[2,4,2.4,'Jl. Empu Tantular – Jl. Taman Tawang',KP],
+[2,9,4.6,'Jl. Arteri Yos Sudarso Timur – Jl. Kaligawe Raya',AP],
+[3,4,0.9,'Jl. Merak – Jl. Letjen Suprapto (Kawasan Kota Lama)',KS],
+[3,5,2.1,'Jl. Kolonel Sugiyono – Jl. Imam Bonjol Utara',KP],
+[3,6,2.8,'Jl. Pemuda (Koridor Utama Pusat Kota Lama – Tugu Muda)',AS],
+[3,9,4.2,'Jl. Ronggowarsito – Jl. Raden Patah – Jl. Kaligawe',AS],
+[5,6,1.6,'Jl. Imam Bonjol Selatan menuju Bundaran Tugu Muda',KP],
+[6,7,1.9,'Jl. Pandanaran (Poros Utama Tugu Muda – Simpang Lima)',AS],
+[6,10,2.7,'Jl. Kaligarang – Jl. Simongan',KP],
+[6,13,1.8,'Jl. Dr. Sutomo (Koridor Tugu Muda – RSUP Kariadi)',AS],
+[7,8,3.9,'Jl. Ahmad Yani – Jl. Brigjen Katamso – Jl. Gajah Raya',KP],
+[7,13,2.2,'Jl. Menteri Supeno – Jl. Veteran',KP],
+[7,14,10.5,'Jl. Pahlawan – Jl. Sriwijaya – Jl. Setiabudi – Jl. Prof. Soedarto',AS],
+[8,9,3.5,'Jl. Arteri Soekarno-Hatta (Koridor Lingkar Timur)',AP],
+[8,14,9.8,'Jl. Kedungmundu Raya – Jl. Ketileng – Jl. Bulusan Tembalang',KP],
+[10,12,8.4,'Jl. Menoreh Raya – Jl. Dewi Sartika – Jl. Raya Sekaran',KP],
+[12,13,7.9,'Jl. Kaligarang Selatan – Jl. Kelud Raya – Jl. Trunojoyo',KS],
+[12,14,9.2,'Jl. Taman Siswa – Jl. Banyumanik – Jl. Jatimulyo Tembalang',KS]];
+
+const adj=i=>E.filter(e=>e[0]==i||e[1]==i).map(e=>({v:e[0]==i?e[1]:e[0],w:e[2]})).sort((a,b)=>a.v-b.v);
+const ink=getComputedStyle(document.documentElement).getPropertyValue('--ink').trim();
+const node=i=>{const n=N[i-1];return{id:i,label:`V${i}\n${n[1]}`,x:(n[6]-430)*1.7,y:(n[7]-710)*1.7,color:{background:KAT[n[5]][1],border:KAT[n[5]][1]},borderWidth:1,font:{color:ink}}};
+const edge=(e,i)=>({id:i,from:e[0],to:e[1],label:km(e[2]),color:{color:'#8299a8',inherit:false},width:2});
+const nodes=new vis.DataSet(N.map((_,i)=>node(i+1))), edges=new vis.DataSet(E.map(edge));
+const net=new vis.Network($('graf'),{nodes,edges},{physics:false,
+ nodes:{shape:'dot',size:18},
+ edges:{smooth:false,font:{size:15,color:'#102a3c',background:'#fff',strokeWidth:0}},
+ interaction:{hover:true}});
+
+const row=(k,v)=>`<p class="mt-1"><b>${k}:</b> ${v}</p>`;
+net.on('click',p=>{
+ if(p.nodes.length){const i=p.nodes[0],n=N[i-1],a=adj(i);
+  $('detail').innerHTML=`<img src="${art(i)}" alt="Ilustrasi ${n[0]}" class="w-full rounded-lg mb-2" onerror="this.onerror=null;this.src=FALLBACK"><h2 class="font-bold text-base">V${i}: ${n[0]}</h2>`+row('Kode simpul','V'+i)+row('Zona wilayah',n[2])+row('Peran/fungsi',n[3])+row('Akses koridor',n[4])+row('Kategori',KAT[n[5]][0])+row('Derajat (jumlah cabang)',a.length)+row('Tetangga',a.map(x=>`V${x.v} (${km(x.w)} km)`).join(', '))+row('Total jarak sisi',km(a.reduce((s,x)=>s+x.w,0))+' km');
+ }else if(p.edges.length){const i=p.edges[0],e=E[i];
+  $('detail').innerHTML=`<h2 class="font-bold text-base">E${i+1}: V${e[0]} – V${e[1]}</h2>`+row('Lokasi',`${N[e[0]-1][0]} – ${N[e[1]-1][0]}`)+row('Koridor jalan',e[3])+row('Kelas jalan',e[4])+row('Jarak',km(e[2])+' km')+row('Derajat simpul',`V${e[0]} = ${adj(e[0]).length}, V${e[1]} = ${adj(e[1]).length}`);
+ }
+});
+
+function dijkstra(s,t){
+ const d=Array(15).fill(Infinity),prev=[],steps=[],done=[],Q=new Set(N.map((_,i)=>i+1));d[s]=0;
+ while(Q.size){const u=[...Q].reduce((a,b)=>d[b]<d[a]?b:a);Q.delete(u);done.push(u);
+  if(u!=t)for(const {v,w} of adj(u))if(Q.has(v)&&d[u]+w<d[v]){d[v]=Math.round((d[u]+w)*10)/10;prev[v]=u}
+  steps.push({u,d:[...d],prev:[...prev],done:[...done]});if(u==t)break}
+ const path=[t];while(path[0]!=s)path.unshift(prev[path[0]]);
+ return{path,total:d[t],steps};
+}
+// Ilustrasi SVG tertanam: tidak bergantung pada server gambar luar
+const R=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`, P=d=>`<path d="${d}"/>`, C=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}"/>`;
+const train=R(70,45,180,75)+C(100,130,13)+C(220,130,13)+'<g fill="#bfe3f5">'+R(85,58,40,28)+R(140,58,40,28)+R(195,58,40,28)+'</g>';
+const campus=P('M60 65L160 20L260 65Z')+R(75,70,20,70)+R(125,70,20,70)+R(175,70,20,70)+R(225,70,20,70);
+const ART=[
+ P('M40 90L140 80L190 30H210L190 80L260 76L280 55H292L282 90L260 100L190 100L210 150H190L140 102L60 104Z'),
+ P('M40 105H280L250 140H70Z')+R(90,75,45,30)+R(140,75,45,30)+R(215,45,30,60),
+ R(90,80,140,60)+P('M115 80Q160 5 205 80Z')+R(155,20,10,30)+R(60,60,30,80)+R(230,60,30,80),
+ train, train+P('M60 45L160 12L260 45Z'),
+ R(40,70,240,70)+R(70,35,45,35)+R(205,35,45,35)+P('M70 35L92 8L115 35ZM205 35L227 8L250 35Z')+'<g fill="#bfe3f5">'+[55,95,135,175,215,255].map(x=>R(x,95,14,45)).join('')+'</g>',
+ R(152,30,16,95)+C(160,25,13)+R(120,125,80,15)+R(40,85,45,55)+R(235,65,45,75),
+ R(90,90,140,50)+P('M110 90Q160 20 210 90Z')+R(55,30,12,110)+R(253,30,12,110),
+ P('M115 145L145 30H175L205 145Z')+'<path d="M160 40V140" stroke="#fff" stroke-width="5" stroke-dasharray="14 10"/>'+R(40,100,55,40)+R(225,100,55,40),
+ P('M50 60Q160 40 270 60L240 35Q160 50 80 35ZM70 100Q160 80 250 100L225 75H95Z')+R(95,100,15,40)+R(210,100,15,40)+R(150,100,20,40),
+ R(50,90,220,50)+P('M50 90L105 60V90L165 60V90L225 60V90Z')+R(230,30,22,60),
+ campus, R(70,45,180,95)+'<g fill="#fff">'+R(145,60,30,75)+R(122,82,76,30)+'</g>', campus];
+const svg=(body,c)=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 170"><rect width="320" height="170" fill="#e4f1f7"/><g fill="${c}">${body}</g><rect y="140" width="320" height="30" fill="#9db8a5"/></svg>`);
+const art=i=>svg(ART[i-1],KAT[N[i-1][5]][1]), FALLBACK=svg(C(160,75,35),'#0f4c75');
+
+// DFS semua lintasan sederhana (tanpa mengulang simpul)
+function simplePaths(s,t){
+ const out=[];
+ (function dfs(u,path,total){
+  if(u==t){out.push({path:[...path],total:Math.round(total*10)/10});return}
+  for(const {v,w} of adj(u))if(!path.includes(v)){path.push(v);dfs(v,path,total+w);path.pop()}
+ })(s,[s],0);
+ return out;
+}
+const edgeIds=path=>path.slice(1).map((v,k)=>E.findIndex(e=>(e[0]==v&&e[1]==path[k])||(e[1]==v&&e[0]==path[k])));
+function reset(){nodes.update(N.map((_,i)=>{const {x,y,...n}=node(i+1);return n}));edges.update(E.map(edge))}
+function sorot(r,warna){
+ reset();
+ edges.update(edgeIds(r.path).map(i=>({id:i,color:{color:warna,inherit:false},width:8})));
+ nodes.update(r.path.map(i=>({id:i,borderWidth:5,color:{background:KAT[N[i-1][5]][1],border:warna}})));
+}
+const kartu=(judul,r,warna,k)=>{const ids=edgeIds(r.path);return`<div class="mb-4 border-l-4 pl-2" style="border-color:${warna}"><h2 class="font-bold text-base">${judul}: ${km(r.total)} km</h2>`+
+ row('Urutan',r.path.map(i=>`${N[i-1][1]} (V${i})`).join(' → '))+row('Penjumlahan',ids.map(i=>km(E[i][2])).join(' + ')+' = '+km(r.total)+' km')+
+ '<ol class="mt-1 space-y-1">'+ids.map(i=>`<li><b>E${i+1}</b> ${E[i][3]} (${km(E[i][2])} km)</li>`).join('')+`</ol><button class="tab mt-2" data-s="${k}">Sorot jalur ini</button></div>`};
+
+$('reset').onclick=()=>{reset();$('proses').classList.add('hidden');$('rute').textContent='Pilih asal dan tujuan, lalu tekan Hitung rute.'};
+$('hitung').onclick=()=>{
+ reset();$('proses').classList.add('hidden');
+ const s=+$('asal').value,t=+$('tujuan').value,m=$('mode').value;
+ if(s==t){$('rute').textContent='Asal dan tujuan sama. Pilih dua titik berbeda.';return}
+ const short=dijkstra(s,t), all=simplePaths(s,t), long=all.reduce((a,b)=>b.total>a.total?b:a);
+ const R2={min:[short,'#ff9500','Rute terpendek'],max:[long,'#e6007e','Rute terjauh']};
+ const show=m=='b'?['min','max']:[m];
+ $('rute').innerHTML=`<p class="mb-2">${all.length} lintasan sederhana diperiksa.${m=='b'?' Selisih terjauh dan terpendek: '+km(long.total-short.total)+' km.':''}</p>`+show.map(k=>kartu(R2[k][2],R2[k][0],R2[k][1],k)).join('');
+ $('rute').querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>sorot(...R2[b.dataset.s]));
+ sorot(...R2[show[0]]);
+ if(m!='max'){
+  $('proses').classList.remove('hidden');
+  $('proses').innerHTML=`<h2 class="font-bold mb-1">Proses iterasi Dijkstra (V${s} ke V${t})</h2><p class="mb-2">Tiap baris memilih simpul belum dikunjungi dengan jarak sementara terkecil. Format sel: jarak (simpul sebelumnya). Proses berhenti saat tujuan terpilih.</p><div class="overflow-x-auto"><table class="text-xs w-full"><tr><th>Iterasi</th><th>Dipilih</th>${N.map((_,i)=>`<th>V${i+1}</th>`).join('')}</tr>`+
+  short.steps.map((r,k)=>`<tr><th>${k+1}</th><th>V${r.u}</th>`+N.map((_,i)=>{const v=i+1;if(r.done.includes(v)&&v!=r.u)return'<td>✓</td>';return`<td${v==r.u?' class="font-bold text-orange-500"':''}>${r.d[v]<Infinity?km(r.d[v])+(r.prev[v]?` (V${r.prev[v]})`:''):'∞'}</td>`}).join('')+'</tr>').join('')+'</table></div>';
+ }
+};
+
+// Verifikasi: matriks disalin terpisah dari Bagian 6 dokumen, lalu dicocokkan dengan daftar ruas
+const DOK=['2:7.8,6:5.2,11:6.5','1:7.8,4:2.4,9:4.6','4:0.9,5:2.1,6:2.8,9:4.2','2:2.4,3:0.9','3:2.1,6:1.6','1:5.2,3:2.8,5:1.6,7:1.9,10:2.7,13:1.8','6:1.9,8:3.9,13:2.2,14:10.5','7:3.9,9:3.5,14:9.8','2:4.6,3:4.2,8:3.5','6:2.7,12:8.4','1:6.5','10:8.4,13:7.9,14:9.2','6:1.8,7:2.2,12:7.9','7:10.5,8:9.8,12:9.2']
+ .map(r=>{const a=Array(14).fill(0);r.split(',').forEach(c=>{const [j,w]=c.split(':');a[j-1]=+w});return a});
+function verifikasi(){
+ const deg=DOK.map(r=>r.filter(x=>x>0).length), sum=deg.reduce((a,b)=>a+b,0);
+ const asim=DOK.flatMap((r,i)=>r.filter((x,j)=>x!==DOK[j][i])).length;
+ const beda=DOK.flatMap((r,i)=>r.filter((x,j)=>x!==(adj(i+1).find(y=>y.v==j+1)?.w||0))).length;
+ const seen=new Set([1]);for(const u of seen)adj(u).forEach(x=>seen.add(x.v));
+ const r=dijkstra(1,14);
+ return[
+  ['(a) Handshaking Lemma',sum==42&&E.length==21&&sum==2*E.length,`Derajat V1–V14: ${deg.join(' + ')} = ${sum}. Jumlah sisi ${E.length}, 2 × ${E.length} = ${2*E.length}.`],
+  ['(b) Simetri matriks 14×14',asim==0&&beda==0,`Sel dengan M[i][j] ≠ M[j][i]: ${asim}. Sel yang berbeda dari daftar E1–E21: ${beda}.`],
+  ['(c) Graf terhubung',seen.size==14,`Penelusuran dari V1 mencapai ${seen.size} dari 14 simpul.`],
+  ['(d) Studi kasus V1 ke V14',r.total==17.6&&r.path.join()=='1,6,7,14',`Dijkstra: ${r.path.map(v=>'V'+v).join(' → ')} = ${km(r.total)} km. Dokumen: V1 → V6 → V7 → V14 = 17,6 km.`]];
+}
+$('cek').innerHTML=verifikasi().map(([j,ok,t])=>`<section class="box text-sm"><h2 class="font-bold">${j}: <span class="${ok?'text-emerald-500':'text-red-500'}">${ok?'✓ Valid':'✗ Tidak valid'}</span></h2><p class="mt-1">${t}</p></section>`).join('');
+
+const opts=N.map((n,i)=>`<option value="${i+1}">V${i+1} – ${n[1]}</option>`).join('');
+$('asal').innerHTML=$('tujuan').innerHTML=opts;$('tujuan').value=14;
+$('legenda').innerHTML=Object.values(KAT).map(([a,c])=>`<span class="flex items-center gap-1"><i class="w-3 h-3 rounded-full inline-block" style="background:${c}"></i>${a}</span>`).join('');
+
+const ids=N.map((_,i)=>i+1);
+$('matriks').innerHTML='<tr><th>Titik</th>'+ids.map(i=>`<th>V${i}</th>`).join('')+'</tr>'+ids.map(i=>{const a=adj(i);return`<tr><th>V${i}</th>`+ids.map(j=>{const x=a.find(y=>y.v==j);return x?`<td class="font-bold text-sky-600">${km(x.w)}</td>`:'<td>0</td>'}).join('')+'</tr>'}).join('');
+$('derajat').innerHTML='<tr><th>Kode</th><th>Lokasi</th><th>Cabang</th><th>Tetangga</th><th>Total jarak sisi (km)</th></tr>'+[...ids].sort((a,b)=>adj(b).length-adj(a).length).map(i=>{const a=adj(i);return`<tr><th>V${i}</th><td>${N[i-1][0]}</td><td>${a.length}</td><td>${a.map(x=>'V'+x.v).join(', ')}</td><td>${km(a.reduce((s,x)=>s+x.w,0))}</td></tr>`}).join('');
+
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x==b));
+ ['peta','data','cek'].forEach(id=>$(id).classList.toggle('hidden',id!=b.dataset.t));
+ if(b.dataset.t=='peta'){net.redraw();net.fit()}
+});
+</script>
+</body>
+</html>
